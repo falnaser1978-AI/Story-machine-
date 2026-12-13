@@ -1,0 +1,12 @@
+{
+  "name": "story-machine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bu Darya can't sleep: a choose-your-path bedtime story from old Kuwait, with new stories made up through OpenRouter.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

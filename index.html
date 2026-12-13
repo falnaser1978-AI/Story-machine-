@@ -22,6 +22,12 @@ label{display:block;font-size:15px;color:var(--soft);margin-bottom:4px}
 input{font:inherit;font-size:18px;font-weight:700;color:var(--dark);background:var(--sand);border:3px solid transparent;border-radius:14px;padding:8px 14px;min-height:48px;width:220px;max-width:100%}
 input:focus-visible,button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
 main.band{padding-top:0}
+#aibox{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin-top:18px}
+#aibox[hidden]{display:none}
+#aibox>div{flex:1 1 280px}
+#aibox input{width:100%}
+#magic{min-height:48px}
+button:disabled{opacity:.55;cursor:wait}
 .stage{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.stage{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.scene{position:sticky;top:16px}}
 .scene{position:relative;border-radius:24px;overflow:hidden;background:#0a1f2e}
@@ -77,6 +83,13 @@ footer p.note{color:var(--soft);margin:0 0 16px}
    <input id="kidname" maxlength="20" autocomplete="off" placeholder="Your name">
   </div>
  </div>
+ <form class="wrap" id="aibox" hidden>
+  <div>
+   <label for="idea">Want a brand-new story? Say what it's about (or leave it empty for a surprise)</label>
+   <input id="idea" maxlength="120" autocomplete="off" placeholder="Bu Darya learns to dive for pearls">
+  </div>
+  <button class="fun" id="magic" type="submit">Make up a new story</button>
+ </form>
 </header>
 
 <main class="band">
@@ -349,7 +362,7 @@ function render(){
  $("ttl").textContent=n.t;
  $("txt").innerHTML=lines(n).map(s=>"<p>"+esc(s).replace(rx,(w,a,pl)=>`<button type="button" class="w" data-w="${esc(key(a))}">${a}</button>${pl}`)+"</p>").join("");
  $("def").hidden=true;
- $("ch").innerHTML=n.e?`<p class="end">The end. Goodnight, ${esc(hero())}.</p>`:n.c.map(([l,to])=>`<button type="button" class="pick" data-to="${to}">${esc(l)}</button>`).join("");
+ $("ch").innerHTML=n.e?`<p class="end">The end. Goodnight, ${esc(hero())}.</p>`:n.c.map(([l,to],i)=>`<button type="button" class="pick" data-to="${esc(n.ai?"ai:"+i:to)}">${esc(l)}</button>`).join("");
  $("back").hidden=!st.hist.length;
  $("again").textContent=n.e?"Read another path":"Start a new story";
  face(n.m);props(n.p);
@@ -357,7 +370,45 @@ function render(){
 function go(to){stopTalk();st.hist.push(st.id);st.id=to;render();boing();scrollCard()}
 function scrollCard(){if(innerWidth<900){const c=document.querySelector(".card");c.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})}}
 
-$("ch").addEventListener("click",e=>{const b=e.target.closest(".pick");if(b)go(b.dataset.to)});
+$("ch").addEventListener("click",e=>{
+ const b=e.target.closest(".pick");if(!b)return;
+ const to=b.dataset.to;
+ if(to.startsWith("ai:")){const c=S[st.id].c[+to.slice(3)];if(c)aiNext(c[0])}else go(to);
+});
+
+// AI stories: only when served by server.js with an OpenRouter key (npm start).
+let aiN=0,busy=false;
+function note(msg){const d=$("def");d.textContent=msg;d.hidden=!msg}
+function setBusy(on){
+ busy=on;
+ document.querySelectorAll(".pick,#magic").forEach(b=>b.disabled=on);
+ if(on){note("Bu Darya is dreaming up what happens next…");face("giggle")}
+}
+async function aiNext(label){
+ if(busy)return;
+ const fresh=label===null,chain=[];
+ if(!fresh){
+  S[st.id].pk=label;
+  for(const id of st.hist.concat(st.id)){const n=S[id];if(n&&n.ai)chain.push({text:n.x.join(" "),picked:n.pk||""})}
+ }
+ stopTalk();setBusy(true);
+ try{
+  const r=await fetch("/api/story",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:hero(),idea:$("idea").value.trim(),history:chain})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!Array.isArray(j.paragraphs))throw new Error(j.error||"Something went wrong. Try again.");
+  const id="ai"+(++aiN);
+  S[id]={ai:1,t:String(j.title||""),m:j.mood,p:Array.isArray(j.props)?j.props:[],x:j.paragraphs.map(String),e:j.ending?1:0,c:(j.ending?[]:j.choices||[]).map(c=>[String(c),""])};
+  busy=false;
+  if(fresh){st.hist=[];st.id=id;render();boing();scrollCard()}else go(id);
+ }catch(e){
+  setBusy(false);face(S[st.id].m);note(e.message||"Something went wrong. Try again.");
+ }finally{busy=false;document.querySelectorAll(".pick,#magic").forEach(b=>b.disabled=false)}
+}
+$("aibox").addEventListener("submit",e=>{e.preventDefault();aiNext(null)});
+(async()=>{
+ if(!/^https?:$/.test(location.protocol))return;
+ try{const r=await fetch("/api/health",{cache:"no-store"});if(!r.ok)return;const j=await r.json();if(j&&j.ai===true)$("aibox").hidden=false}catch(e){}
+})();
 $("txt").addEventListener("click",e=>{
  const b=e.target.closest(".w");if(!b)return;
  const d=$("def");d.innerHTML="";const k=document.createElement("b");k.textContent=b.dataset.w+": ";d.append(k,G[b.dataset.w]||"");d.hidden=false;
