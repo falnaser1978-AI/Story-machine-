@@ -14,7 +14,7 @@ main.band{padding-top:0}
 .names{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
 .pair{display:flex;gap:10px;flex-wrap:wrap}
 .pair input{width:150px}
-.themes{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+header .themes{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;justify-content:flex-start;align-items:center}
 .themes button{background:transparent;color:var(--ink);border:2px solid rgba(242,212,155,.5);padding:8px 18px;font-weight:800;font-size:17px}
 .themes button:hover{border-color:var(--sand)}
 .themes button[aria-pressed=true]{background:var(--sand);color:var(--dark);border-color:var(--sand)}
@@ -27,8 +27,9 @@ button:disabled{opacity:.55;cursor:wait}
 .stage{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.stage{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.scene{position:sticky;top:16px}}
 .scene{position:relative;border-radius:24px;overflow:hidden;background:#0a1f2e}
-svg#sc{display:block;width:100%;height:auto;cursor:pointer}
+svg#sc{direction:ltr;display:block;width:100%;height:auto;cursor:pointer}
 .tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+@media(max-width:640px){.tools{position:static;padding:10px 12px 12px;justify-content:center}}
 button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:44px}
 .fun{background:var(--coral);color:var(--dark);font-weight:800;padding:6px 18px;font-size:17px}
 .ghost{background:rgba(11,34,48,.78);color:var(--ink);font-weight:700;padding:6px 16px;border:2px solid rgba(242,212,155,.5)}
@@ -44,6 +45,7 @@ h2{font-size:clamp(26px,3.2vw,34px);line-height:1.1;margin:0 0 10px;color:var(--
 #ch{display:grid;gap:10px;margin-top:16px}
 .pick{display:flex;align-items:center;gap:12px;text-align:start;background:var(--sand);color:var(--dark);font-weight:800;font-size:18px;padding:10px 18px;min-height:56px;border:3px solid transparent;transition:transform .15s}
 .pick:hover{border-color:var(--coral);transform:translateX(4px)}
+[dir=rtl] .pick:hover{transform:translateX(-4px)}
 .pick::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#efe7d6 55%,#b9ad94)}
 .end{font-size:22px;font-weight:800;color:var(--coral);margin:6px 0 4px}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}

@@ -69,6 +69,7 @@ export default function StoryMachine() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   }, [lang]);
 
   const scene: SceneData = aiBook[id] || STORIES[lang][id] || STORIES.en[id] || STORIES.en[T.start];
