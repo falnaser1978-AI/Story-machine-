@@ -1,5 +1,6 @@
 // POST /api/story makes up the next scene through OpenRouter.
 // The key comes from the OPENROUTER_API_KEY environment variable (.env.local, or Vercel settings).
+import { visitorOf } from "@/lib/limit";
 import { allow, errorMessage, key, story, StoryError, type StoryRequest } from "@/lib/openrouter";
 
 export const runtime = "nodejs";
@@ -12,8 +13,7 @@ const json = (body: unknown, status = 200) =>
 export async function POST(req: Request) {
   if (!key()) return json({ error: "AI stories aren't switched on yet." }, 503);
 
-  const visitor = (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown").split(",")[0].trim();
-  if (!allow(visitor)) return json({ error: "That's a lot of stories! Take a break and try again later." }, 429);
+  if (!allow(visitorOf(req))) return json({ error: "That's a lot of stories! Take a break and try again later." }, 429);
 
   const raw = await req.text();
   let body: unknown = null;

@@ -2,6 +2,7 @@
 // Builds the prompt for the picked theme, calls OpenRouter, and checks the reply
 // before it reaches the page. The API key only ever comes from the environment.
 
+import { makeLimiter } from "./limit";
 import type { AiScene, Mood, Prop, ThemeId } from "./types";
 
 export const key = () => (process.env.OPENROUTER_API_KEY || "").trim();
@@ -178,19 +179,5 @@ export async function story(body: StoryRequest, { referer = "http://localhost" }
 export const errorMessage = (e: unknown) =>
   e instanceof Error && e.name === "TimeoutError" ? "OpenRouter took too long. Try again." : (e instanceof Error && e.message) || "Something went wrong.";
 
-// Best-effort limit per visitor, so a public link can't burn through OpenRouter credits.
-// Counts live in memory, so each server instance keeps its own tally.
-const LIMIT = Number(process.env.STORY_LIMIT_PER_HOUR) || 40;
-const hits = new Map<string, number[]>();
-export function allow(visitor: string) {
-  const now = Date.now(), hour = 3600000;
-  const recent = (hits.get(visitor) || []).filter((t) => now - t < hour);
-  if (recent.length >= LIMIT) {
-    hits.set(visitor, recent);
-    return false;
-  }
-  recent.push(now);
-  hits.set(visitor, recent);
-  if (hits.size > 5000) for (const [v, ts] of hits) if (!ts.some((t) => now - t < hour)) hits.delete(v);
-  return true;
-}
+/** AI scenes one visitor may ask for per hour. */
+export const allow = makeLimiter(Number(process.env.STORY_LIMIT_PER_HOUR) || 40);

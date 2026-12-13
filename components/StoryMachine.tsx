@@ -47,6 +47,9 @@ export default function StoryMachine() {
   const sillyIdx = useRef(0);
   const sillyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const aiCount = useRef(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speakCtrl = useRef<AbortController | null>(null);
+  const [voiceOn, setVoiceOn] = useState(false);
 
   const U = UI[lang];
   const T = THEMES[theme];
@@ -63,7 +66,10 @@ export default function StoryMachine() {
     setCanTalk(typeof window !== "undefined" && "speechSynthesis" in window);
     fetch("/api/health", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => setAiOn(j?.ai === true))
+      .then((j) => {
+        setAiOn(j?.ai === true);
+        if (j?.voice === true) { setVoiceOn(true); setCanTalk(true); }
+      })
       .catch(() => {});
   }, []);
 
@@ -106,6 +112,13 @@ export default function StoryMachine() {
 
   const stopTalk = useCallback(() => {
     try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch { /* ignore */ }
+    speakCtrl.current?.abort();
+    speakCtrl.current = null;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      if (audioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(audioRef.current.src);
+      audioRef.current = null;
+    }
     setTalking(false);
   }, []);
 
@@ -185,12 +198,13 @@ export default function StoryMachine() {
     sillyTimer.current = setTimeout(() => setSilly(null), 2200);
   };
   useEffect(() => () => clearTimeout(sillyTimer.current), []);
+  useEffect(() => stopTalk, [stopTalk]);
 
-  const read = () => {
-    if (talking) return stopTalk();
+  /** The browser's own voice: used when the storyteller voice is off or fails. */
+  const browserSpeak = (text: string) => {
     try {
-      const end = scene.e ? ` ${T[lang].end(hero)}` : ` ${U.whatNext} ${(scene.c || []).map((c) => c[0]).join(`. ${U.or} `)}.`;
-      const u = new SpeechSynthesisUtterance([scene.t, ...lines].join(" ") + end);
+      if (!("speechSynthesis" in window)) return setTalking(false);
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = lang === "ar" ? "ar" : "en";
       u.rate = 0.9;
       u.pitch = 1.1;
@@ -199,7 +213,38 @@ export default function StoryMachine() {
       window.speechSynthesis.speak(u);
       setTalking(true);
     } catch {
-      setCanTalk(false);
+      setTalking(false);
+    }
+  };
+
+  const read = async () => {
+    if (talking) return stopTalk();
+    const end = scene.e ? ` ${T[lang].end(hero)}` : ` ${U.whatNext} ${(scene.c || []).map((c) => fill(c[0])).join(`. ${U.or} `)}.`;
+    const text = [scene.t, ...lines].join(" ") + end;
+    if (!voiceOn) return browserSpeak(text);
+
+    // Bu Darya's storyteller voice, from ElevenLabs through /api/speak.
+    const ctrl = new AbortController();
+    speakCtrl.current = ctrl;
+    setTalking(true);
+    try {
+      const r = await fetch("/api/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error || U.oops);
+      const url = URL.createObjectURL(await r.blob());
+      if (ctrl.signal.aborted) return URL.revokeObjectURL(url);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => { URL.revokeObjectURL(url); setTalking(false); };
+      await audio.play();
+    } catch (e) {
+      if (ctrl.signal.aborted) return;
+      console.warn("[speak]", e instanceof Error ? e.message : e);
+      browserSpeak(text);
     }
   };
 
