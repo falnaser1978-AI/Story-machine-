@@ -6,7 +6,7 @@ export const geminiKey = () => (process.env.GEMINI_API_KEY || "").trim();
 export const geminiOn = () => Boolean(geminiKey());
 /** A prebuilt Gemini voice name, such as Kore, Puck or Charon. */
 export const geminiVoice = () => (process.env.GEMINI_VOICE_AR || "Kore").trim();
-export const geminiModel = () => (process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts").trim();
+export const geminiModel = () => (process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts").trim();
 
 export class GeminiSpeechError extends Error {
   constructor(message: string, public status = 502) {

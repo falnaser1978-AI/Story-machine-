@@ -122,7 +122,7 @@ The Vercel project builds this as a Next.js app. Every push to `main` deploys. I
 - `ELEVENLABS_VOICE_ID_AR`: optional, a voice of its own for the Arabic stories, such as `G1QUjBCuRBbLbAmYlTgl` (Abu Salem, a Kuwaiti voice from the ElevenLabs voice library). Library voices need a paid ElevenLabs plan; until then, or if the voice can't be reached, the main voice reads Arabic too
 - `GEMINI_API_KEY`: optional. When set, the Arabic stories are read aloud with Gemini speech instead of ElevenLabs (English stays on ElevenLabs)
 - `GEMINI_VOICE_AR`: optional, the Gemini voice for Arabic, default `Kore` (also `Puck`, `Charon`, and others)
-- `GEMINI_TTS_MODEL`: optional, default `gemini-2.5-flash-preview-tts`
+- `GEMINI_TTS_MODEL`: optional, default `gemini-3.8-flash-tts` (about three times faster than `gemini-2.5-flash-preview-tts`)
 - `VOICE_LIMIT_PER_HOUR`: optional, scenes one visitor can hear per hour (default 60)
 - `FAL_KEY`: only needed for pictures of AI-made scenes (built-in pictures are already saved in the app)
 - `FAL_MODEL`: optional, default `fal-ai/flux/schnell`
