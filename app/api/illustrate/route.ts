@@ -1,9 +1,9 @@
-// POST /api/illustrate paints the picture for an AI-made scene with Replicate.
+// POST /api/illustrate paints the picture for an AI-made scene with fal.
 // Built-in scenes don't use this: their pictures are painted once by `npm run illustrate`.
-// Needs REPLICATE_API_TOKEN (.env.local, or Vercel settings).
+// Needs FAL_KEY (.env.local, or Vercel settings).
 import { picturePrompt } from "@/lib/art";
 import { makeLimiter, visitorOf } from "@/lib/limit";
-import { ArtError, artToken, paint } from "@/lib/replicate";
+import { ArtError, artToken, paint } from "@/lib/fal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

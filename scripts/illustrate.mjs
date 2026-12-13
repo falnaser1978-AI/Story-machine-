@@ -1,13 +1,13 @@
-// Paints a picture-book illustration for every built-in scene with Replicate.
+// Paints a picture-book illustration for every built-in scene with fal.
 // Two parts: the writer's one-line picture prompt for each scene (lib/pictures.ts),
-// and the illustrator (Replicate), which paints it in the shared style (lib/art.ts).
+// and the illustrator (fal), which paints it in the shared style (lib/art.ts).
 //
 //   npm run illustrate              paints the scenes that don't have a picture yet
 //   npm run illustrate -- start     repaints just these scenes (scene ids, e.g. start sp_start)
 //   npm run illustrate -- --all     repaints every scene
 //
 // Pictures go to public/illustrations/, and lib/illustrations.ts lists them for the page.
-// English and Arabic share the same pictures. Reads REPLICATE_API_TOKEN from .env.local.
+// English and Arabic share the same pictures. Reads FAL_KEY from .env.local.
 // Needs Node 22.18 or newer (it loads the TypeScript story files directly).
 
 import fs from "node:fs";
@@ -22,10 +22,10 @@ for (const f of [".env.local", ".env"]) {
 const { STORIES } = await import(path.join(root, "lib/stories.ts"));
 const { scenePrompt } = await import(path.join(root, "lib/art.ts"));
 const { PICTURES } = await import(path.join(root, "lib/pictures.ts")); // the writer's one-line prompts
-const { paint, artToken, artModel } = await import(path.join(root, "lib/replicate.ts"));
+const { paint, artToken, artModel } = await import(path.join(root, "lib/fal.ts"));
 
 if (!artToken()) {
-  console.error("No REPLICATE_API_TOKEN found. Add it to .env.local first (see .env.example).");
+  console.error("No FAL_KEY found. Add it to .env.local first (see .env.example).");
   process.exit(1);
 }
 
@@ -74,7 +74,7 @@ for (const [i, id] of todo.entries()) {
   } catch (e) {
     failed++;
     console.log(`${label}  FAILED: ${e.message}`);
-    if (/token|billing|credit/i.test(e.message)) break; // no point trying the rest
+    if (/key|billing|credit/i.test(e.message)) break; // no point trying the rest
   }
 }
 saveList();

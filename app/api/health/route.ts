@@ -1,7 +1,7 @@
 // GET /api/health tells the page whether AI stories and the storyteller voice are switched on.
 import { voiceOn } from "@/lib/elevenlabs";
 import { key, model, provider } from "@/lib/ai";
-import { artToken } from "@/lib/replicate";
+import { artToken } from "@/lib/fal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
