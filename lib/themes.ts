@@ -49,7 +49,7 @@ export const UI: Record<Lang, Record<string, string>> = {
     ideaLabel: "Want a brand-new story? Say what it's about (or leave it empty for a surprise)",
     ideaHint: "Bu Darya learns to dive for pearls", magic: "Make up a new story",
     thinking: "Bu Darya is dreaming up what happens next…", oops: "Something went wrong. Try again.",
-    whatNext: "What should we do?", or: "Or,",
+    whatNext: "What should we do?", or: "Or,", painting: "Painting the picture…",
     sceneLabel: "A moonlit sea in old Kuwait: a wooden dhow, the town wall with mud houses, and Bu Darya, a big pink sea creature with a funny face, poking out of the water",
   },
   ar: {
@@ -61,7 +61,7 @@ export const UI: Record<Lang, Record<string, string>> = {
     ideaLabel: "تريد قصة جديدة تماماً؟ قل عمّ تكون (أو اتركها فارغة للمفاجأة)",
     ideaHint: "بو دريا يتعلم الغوص على اللؤلؤ", magic: "اخترع قصة جديدة",
     thinking: "بو دريا يحلم بما سيحدث بعد ذلك…", oops: "حدث خطأ ما. حاول مرة أخرى.",
-    whatNext: "ماذا نفعل؟", or: "أو",
+    whatNext: "ماذا نفعل؟", or: "أو", painting: "نرسم الصورة…",
     sceneLabel: "بحر مقمر في الكويت القديمة: سفينة خشبية، وسور البلدة وبيوت الطين، وبو دريا، مخلوق بحري وردي كبير بوجه مضحك، يطل من الماء",
   },
 };

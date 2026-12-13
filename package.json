@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "voice:design": "node scripts/design-voice.mjs design",
     "voice:save": "node scripts/design-voice.mjs save",
-    "voice:list": "node scripts/design-voice.mjs list"
+    "voice:list": "node scripts/design-voice.mjs list",
+    "illustrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/illustrate.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

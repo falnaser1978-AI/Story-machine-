@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import Scene from "./Scene";
 import { FACES, SILLY_FACES, type Face } from "@/lib/faces";
 import { GLOSSARY } from "@/lib/glossary";
+import { ILLUSTRATIONS } from "@/lib/illustrations";
 import { STORIES } from "@/lib/stories";
 import { THEMES, THEME_IDS, UI } from "@/lib/themes";
 import type { AiScene, Lang, Scene as SceneData, StoryBook, ThemeId } from "@/lib/types";
@@ -37,6 +38,9 @@ export default function StoryMachine() {
   const [aiOn, setAiOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aiBook, setAiBook] = useState<StoryBook>({});
+  const [artOn, setArtOn] = useState(false);
+  /** AI scenes' pictures: a picture URL, or "loading" / "failed" */
+  const [aiArt, setAiArt] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [silly, setSilly] = useState<Face | null>(null);
   const [boing, setBoing] = useState(0);
@@ -68,6 +72,7 @@ export default function StoryMachine() {
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         setAiOn(j?.ai === true);
+        setArtOn(j?.art === true);
         if (j?.voice === true) { setVoiceOn(true); setCanTalk(true); }
       })
       .catch(() => {});
@@ -141,6 +146,24 @@ export default function StoryMachine() {
   const restart = () => show(T.start, []);
   const pickTheme = (t: ThemeId) => { setTheme(t); show(THEMES[t].start, []); };
 
+  /** Paints the picture for an AI-made scene while the reader reads it. */
+  async function paintAi(sid: string, picture: string) {
+    setAiArt((a) => ({ ...a, [sid]: "loading" }));
+    try {
+      const r = await fetch("/api/illustrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ picture: picture.slice(0, 1500) }),
+      });
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error || "no picture");
+      const url = URL.createObjectURL(await r.blob());
+      setAiArt((a) => ({ ...a, [sid]: url }));
+    } catch (e) {
+      console.warn("[illustrate]", e instanceof Error ? e.message : e);
+      setAiArt((a) => ({ ...a, [sid]: "failed" }));
+    }
+  }
+
   async function makeUp(label: string | null) {
     if (busy) return;
     const fresh = label === null;
@@ -171,9 +194,11 @@ export default function StoryMachine() {
         m: j.mood && FACES[j.mood] ? j.mood : "happy",
         p: Array.isArray(j.props) ? j.props : [],
         x: j.paragraphs.map(String),
+        pic: typeof j.picture === "string" ? j.picture : "",
         ...(j.ending ? { e: 1 as const } : { c: (j.choices || []).map((c): [string, string] => [String(c), ""]) }),
       };
       setAiBook((b) => ({ ...b, [sid]: made }));
+      if (artOn) void paintAi(sid, made.pic || [made.t, ...made.x].join(" "));
       if (fresh) show(sid, []);
       else show(sid, [...hist, id]);
       scrollToCard();
@@ -248,6 +273,9 @@ export default function StoryMachine() {
     }
   };
 
+  /** This page's picture: painted once for built-in scenes, live for AI scenes. */
+  const art = scene.ai ? aiArt[id] : ILLUSTRATIONS[id];
+
   const face = silly || (busy ? FACES.giggle : FACES[scene.m] || FACES.happy);
 
   return (
@@ -309,6 +337,11 @@ export default function StoryMachine() {
           </div>
 
           <article className={T.five ? "card five" : "card"} aria-live="polite" ref={cardRef}>
+            {art === "loading" ? (
+              <div className="art painting"><span>{U.painting}</span></div>
+            ) : art && art !== "failed" ? (
+              <figure className="art" key={id}><img src={art} alt="" /></figure>
+            ) : null}
             <div className="trail">
               {[...hist, id].map((s, i) => <i key={i} />)}
               <span>{U.step} {hist.length + 1}</span>

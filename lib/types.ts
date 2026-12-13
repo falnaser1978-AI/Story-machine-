@@ -19,6 +19,8 @@ export interface Scene {
   e?: 1;
   /** Made up by the AI */
   ai?: 1;
+  /** AI scenes: English description for the illustration */
+  pic?: string;
 }
 
 export type StoryBook = Record<string, Scene>;
@@ -31,4 +33,6 @@ export interface AiScene {
   props: Prop[];
   choices: string[];
   ending: boolean;
+  /** English description of the scene, used to paint its illustration */
+  picture: string;
 }

@@ -6,10 +6,11 @@ Choose-your-path stories set in old Kuwait, in English or Arabic. The reader pic
 - **Spooky in 5 sentences**: every scene is exactly five sentences, with a shiver from Um Al-Sa'af wal Leef and a silly twist at the end.
 - **Friends adventure**: type in two friends' names and go out together on Gergee'an night.
 
-It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setup. Two extras switch on when you add keys:
+It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setup. Three extras switch on when you add keys:
 
 - **AI stories** ([Groq](https://console.groq.com) or [OpenRouter](https://openrouter.ai)): brand-new stories. Bedtime stories run seven scenes and end with everyone asleep, spooky ones four scenes of exactly five sentences, and friends adventures six scenes.
 - **Storyteller voice** ([ElevenLabs](https://elevenlabs.io)): **Read it to me** uses a voice designed for Bu Darya's stories, in English and Arabic. Without it, the browser's own voice reads instead.
+- **Storybook pictures** ([Replicate](https://replicate.com)): a hand-painted-style picture at the top of every page. Built-in scenes are painted once and saved with the app; AI-made scenes are painted while you read.
 
 ## What's where
 
@@ -25,6 +26,9 @@ It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setu
 | `lib/elevenlabs.ts` | Server only: turns a scene into speech with ElevenLabs |
 | `lib/limit.ts` | The per-visitor hourly limits |
 | `app/api/story`, `app/api/speak`, `app/api/health` | The API routes the page calls |
+| `lib/art.ts` | The picture-book style and the picture prompt for each scene |
+| `lib/replicate.ts`, `app/api/illustrate` | Server only: paints a picture with Replicate |
+| `scripts/illustrate.mjs`, `lib/illustrations.ts`, `public/illustrations/` | Paints the built-in scenes once (`npm run illustrate`) and lists them |
 | `scripts/design-voice.mjs` | Designs the storyteller voice (`npm run voice:design`) |
 
 ## On your computer
@@ -72,6 +76,27 @@ Open http://localhost:3000. With a key, a **Make up a new story** box appears un
 
 4. It prints a line like `ELEVENLABS_VOICE_ID=...`. Add it to `.env.local`, restart `npm run dev`, and **Read it to me** uses the new voice. The voice is also saved in your ElevenLabs account as "Bu Darya Storyteller".
 
+## Painting the storybook pictures
+
+1. Get a token from replicate.com (Account → API tokens). Replicate needs billing set up; the default model, `black-forest-labs/flux-schnell`, costs about $0.003 a picture, so all 48 built-in scenes come to about $0.15.
+2. Paste it after `REPLICATE_API_TOKEN=` in `.env.local`.
+3. Paint every built-in scene (needs Node 22.18 or newer):
+
+   ```bash
+   npm run illustrate
+   ```
+
+   It paints one picture at a time into `public/illustrations/` and keeps going if one fails; run it again to finish the rest.
+4. Look through the pictures. To repaint ones you don't like, name their scenes (the file names), for example:
+
+   ```bash
+   npm run illustrate -- start sp_start
+   ```
+
+5. Commit `public/illustrations/` and `lib/illustrations.ts`, so the live site has them too.
+
+Every picture shares one style and one description of Bu Darya (in `lib/art.ts`), so the pages look like the same book. Change `STYLE` there and run `npm run illustrate -- --all` for a whole new look. For richer pictures, try a stronger model with `REPLICATE_MODEL`, for example `black-forest-labs/flux-1.1-pro` (about $0.04 a picture).
+
 ## On Vercel
 
 The Vercel project builds this as a Next.js app. Every push to `main` deploys. In the project's **Settings → Environment Variables**, add:
@@ -84,11 +109,14 @@ The Vercel project builds this as a Next.js app. Every push to `main` deploys. I
 - `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`: both needed for the storyteller voice
 - `ELEVENLABS_MODEL`: optional, default `eleven_multilingual_v2` (reads English and Arabic)
 - `VOICE_LIMIT_PER_HOUR`: optional, scenes one visitor can hear per hour (default 60)
+- `REPLICATE_API_TOKEN`: only needed for pictures of AI-made scenes (built-in pictures are already saved in the app)
+- `REPLICATE_MODEL`: optional, default `black-forest-labs/flux-schnell`
+- `ART_LIMIT_PER_HOUR`: optional, AI-scene pictures one visitor can ask for per hour (default 30)
 
 Then redeploy, since environment variables only apply to new deployments.
 
 ## Keeping the keys safe
 
 - The keys live only in `.env.local` on your computer and in Vercel's environment variables. This repository is public, so never put them in code.
-- The browser never sees the keys. The page calls `/api/story` and `/api/speak`, and only those server routes talk to Groq, OpenRouter and ElevenLabs.
-- A Vercel link is public, so anyone who has it can use your Groq, OpenRouter and ElevenLabs allowance. Set a spending limit in Groq's billing settings if you're on a paid plan, a credit limit on the OpenRouter key, and on ElevenLabs give the key only the permissions it needs and a character limit if your plan offers one. The per-visitor limits help too, but each Vercel instance counts on its own, so they aren't exact.
+- The browser never sees the keys. The page calls `/api/story` and `/api/speak`, and only those server routes talk to Groq, OpenRouter, ElevenLabs and Replicate.
+- A Vercel link is public, so anyone who has it can use your Groq, OpenRouter, ElevenLabs and Replicate allowance. On Replicate, set a monthly spend limit in billing. Set a spending limit in Groq's billing settings if you're on a paid plan, a credit limit on the OpenRouter key, and on ElevenLabs give the key only the permissions it needs and a character limit if your plan offers one. The per-visitor limits help too, but each Vercel instance counts on its own, so they aren't exact.
