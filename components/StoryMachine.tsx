@@ -6,8 +6,10 @@ import { FACES, SILLY_FACES, type Face } from "@/lib/faces";
 import { GLOSSARY } from "@/lib/glossary";
 import { ILLUSTRATIONS } from "@/lib/illustrations";
 import { STORIES } from "@/lib/stories";
+import { Music } from "@/lib/music";
 import { THEMES, THEME_IDS, UI } from "@/lib/themes";
-import type { AiScene, Lang, Scene as SceneData, StoryBook, ThemeId } from "@/lib/types";
+import { toneFor } from "@/lib/tone";
+import type { AiScene, Lang, Progress, Scene as SceneData, SharedStory, StoryBook, ThemeId } from "@/lib/types";
 
 type Note = { word: string; meaning: string } | { msg: string } | null;
 
@@ -55,6 +57,17 @@ export default function StoryMachine() {
   const speakCtrl = useRef<AbortController | null>(null);
   const [voiceOn, setVoiceOn] = useState(false);
 
+  const musicRef = useRef<Music | null>(null);
+  const [musicOn, setMusicOn] = useState(false);
+
+  /** Saving: where the reader left off, and links to finished stories. */
+  const [saveOn, setSaveOn] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [resume, setResume] = useState<Progress | null>(null);
+  const [share, setShare] = useState<{ state: "idle" | "busy" | "done" | "error"; url?: string; msg?: string }>({ state: "idle" });
+  const [copied, setCopied] = useState(false);
+  const readerRef = useRef("");
+
   const U = UI[lang];
   const T = THEMES[theme];
   const hero = name.trim() || U.nh;
@@ -70,13 +83,33 @@ export default function StoryMachine() {
     setCanTalk(typeof window !== "undefined" && "speechSynthesis" in window);
     fetch("/api/health", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
+      .then(async (j) => {
         setAiOn(j?.ai === true);
         setArtOn(j?.art === true);
         if (j?.voice === true) { setVoiceOn(true); setCanTalk(true); }
+        if (j?.save !== true) return;
+        setSaveOn(true);
+        // A reader who comes back can carry on where they left off.
+        const r = await fetch(`/api/progress?reader=${readerId()}`, { cache: "no-store" });
+        const saved = r.ok ? ((await r.json()) as { state?: Progress }).state : null;
+        if (saved && (saved.hist.length > 0 || saved.id.startsWith("ai"))) setResume(saved);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setChecked(true));
   }, []);
+
+  /** This browser's reader id: random, kept in localStorage, used to save their place. */
+  function readerId() {
+    if (!readerRef.current) {
+      let r = load<string>("bd-reader", "");
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(r)) {
+        r = crypto.randomUUID().replaceAll("-", "");
+        save("bd-reader", r);
+      }
+      readerRef.current = r;
+    }
+    return readerRef.current;
+  }
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -139,6 +172,8 @@ export default function StoryMachine() {
     setHist(history);
     setId(next);
     setNote(null);
+    setShare({ state: "idle" });
+    setCopied(false);
     bounce();
   };
   const go = (next: string) => { show(next, [...hist, id]); scrollToCard(); };
@@ -195,6 +230,8 @@ export default function StoryMachine() {
         p: Array.isArray(j.props) ? j.props : [],
         x: j.paragraphs.map(String),
         pic: typeof j.picture === "string" ? j.picture : "",
+        ...(j.writer === "hero" || j.writer === "villain" ? { w: j.writer } : {}),
+        ...(typeof j.taunt === "string" && j.taunt ? { tt: j.taunt } : {}),
         ...(j.ending ? { e: 1 as const } : { c: (j.choices || []).map((c): [string, string] => [String(c), ""]) }),
       };
       setAiBook((b) => ({ ...b, [sid]: made }));
@@ -273,6 +310,99 @@ export default function StoryMachine() {
     }
   };
 
+  // Save the reader's place a moment after each change (not before they've said whether to carry on).
+  useEffect(() => {
+    if (!checked || resume || !saveOn) return;
+    const state: Progress = { v: 1, lang, theme, id, hist, aiBook, picked, idea: idea.trim(), at: 0 };
+    const t = setTimeout(() => {
+      fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reader: readerId(), state }),
+        keepalive: true,
+      }).catch(() => {});
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checked, resume, saveOn, lang, theme, id, hist, aiBook, picked, idea]);
+
+  const keepReading = () => {
+    const s = resume;
+    if (!s) return;
+    setResume(null);
+    setLang(s.lang);
+    setTheme(s.theme);
+    setAiBook(s.aiBook);
+    setPicked(s.picked);
+    setIdea(s.idea);
+    aiCount.current = Math.max(0, ...Object.keys(s.aiBook).map((k) => Number(k.slice(2)) || 0));
+    show(s.id, s.hist);
+    const here = s.aiBook[s.id];
+    if (here && artOn) void paintAi(s.id, here.pic || [here.t, ...here.x].join(" "));
+  };
+  const resumeTitle = resume ? (resume.aiBook[resume.id] || STORIES[resume.lang][resume.id])?.t || "" : "";
+
+  // Background music that follows the tone of each scene.
+  const tone = useMemo(() => toneFor(theme, scene.m, [scene.t, ...scene.x].join(" "), Boolean(scene.e)), [theme, scene]);
+  const toggleMusic = () => {
+    if (musicRef.current) {
+      musicRef.current.stop();
+      musicRef.current = null;
+      setMusicOn(false);
+      return;
+    }
+    const m = new Music();
+    m.start();
+    m.duck(talking);
+    m.play(tone);
+    musicRef.current = m;
+    setMusicOn(true);
+  };
+  useEffect(() => { musicRef.current?.play(tone); }, [tone]);
+  useEffect(() => { musicRef.current?.duck(talking); }, [talking]);
+  useEffect(() => () => musicRef.current?.stop(), []);
+
+  /** Saves the finished story and shows its link. */
+  async function shareStory() {
+    if (share.state === "busy") return;
+    setShare({ state: "busy" });
+    const ids = [...hist, id];
+    const scenes: SharedStory["scenes"] = [];
+    ids.forEach((sid, i) => {
+      const s = aiBook[sid] || STORIES[lang][sid] || STORIES.en[sid];
+      if (!s) return;
+      const label = s.ai ? picked[sid] : s.c?.find((c) => c[1] === ids[i + 1])?.[0];
+      scenes.push({
+        title: s.t,
+        paragraphs: s.x.map(fill),
+        mood: s.m,
+        ...(s.w && { writer: s.w }),
+        ...(s.tt && { taunt: s.tt }),
+        ...(label && { picked: fill(label) }),
+      });
+    });
+    try {
+      const r = await fetch("/api/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ story: { lang, theme, hero, ai: Boolean(scene.ai), scenes } }),
+      });
+      const j = (await r.json().catch(() => ({}))) as { path?: string; error?: string };
+      if (!r.ok || !j.path) throw new Error(j.error || U.oops);
+      setShare({ state: "done", url: `${window.location.origin}${j.path}` });
+    } catch (e) {
+      setShare({ state: "error", msg: e instanceof Error ? e.message : U.oops });
+    }
+  }
+  const copyLink = async () => {
+    if (!share.url) return;
+    try {
+      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) await navigator.share({ title: scene.t, url: share.url });
+      else await navigator.clipboard.writeText(share.url);
+      setCopied(true);
+    } catch { /* closed the share sheet */ }
+  };
+
   /** This page's picture: painted once for built-in scenes, live for AI scenes. */
   const art = scene.ai ? aiArt[id] : ILLUSTRATIONS[id];
 
@@ -322,6 +452,7 @@ export default function StoryMachine() {
               <input id="idea" maxLength={120} autoComplete="off" placeholder={U.ideaHint} value={idea} onChange={(e) => setIdea(e.target.value)} />
             </div>
             <button className="fun" id="magic" type="submit" disabled={busy}>{U.magic}</button>
+            <p className="duel-note">{U.duel}</p>
           </form>
         )}
       </header>
@@ -332,11 +463,23 @@ export default function StoryMachine() {
             <Scene face={face} props={scene.p} boing={boing} label={U.sceneLabel} onClick={funny} />
             <div className="tools">
               {canTalk && <button className="ghost" type="button" onClick={read}>{talking ? U.stop : U.read}</button>}
+              <button className="ghost" type="button" aria-pressed={musicOn} onClick={toggleMusic}>
+                ♪ {U.music}{musicOn ? `: ${U[tone]}` : ""}
+              </button>
               <button className="fun" type="button" onClick={funny}>{U.funny}</button>
             </div>
           </div>
 
           <article className={T.five ? "card five" : "card"} aria-live="polite" ref={cardRef}>
+            {resume && (
+              <div className="welcome" dir="auto">
+                <p>{UI[resume.lang].welcome} <b>“{resumeTitle}”</b></p>
+                <div className="row">
+                  <button className="fun" type="button" onClick={keepReading}>{UI[resume.lang].cont}</button>
+                  <button className="ghost" type="button" onClick={() => setResume(null)}>{UI[resume.lang].again}</button>
+                </div>
+              </div>
+            )}
             {art === "loading" ? (
               <div className="art painting"><span>{U.painting}</span></div>
             ) : art && art !== "failed" ? (
@@ -345,7 +488,9 @@ export default function StoryMachine() {
             <div className="trail">
               {[...hist, id].map((s, i) => <i key={i} />)}
               <span>{U.step} {hist.length + 1}</span>
+              {scene.w && <span className={`writer ${scene.w}`}>{scene.w === "villain" ? U.villainW : U.heroW}</span>}
             </div>
+            {scene.tt && <p className="taunt" dir="auto">“{scene.tt}”</p>}
             <h2 dir="auto">{scene.t}</h2>
             <div id="txt" dir="auto">
               {lines.map((s, i) => <p key={i}>{mark(s)}</p>)}
@@ -364,6 +509,21 @@ export default function StoryMachine() {
                 ))
               )}
             </div>
+            {scene.e && saveOn && (
+              <div className="share">
+                {share.state === "done" && share.url ? (
+                  <>
+                    <p>{U.shared} <a href={share.url} target="_blank" rel="noopener">{share.url}</a></p>
+                    <button className="ghost" type="button" onClick={copyLink}>{copied ? U.copied : U.copy}</button>
+                  </>
+                ) : (
+                  <button className="fun" type="button" disabled={share.state === "busy"} onClick={shareStory}>
+                    {share.state === "busy" ? U.sharing : U.share}
+                  </button>
+                )}
+                {share.state === "error" && <p className="oops">{share.msg}</p>}
+              </div>
+            )}
             <div className="row">
               {hist.length > 0 && <button className="ghost" type="button" onClick={back}>{U.back}</button>}
               <button className="ghost" type="button" onClick={restart}>{scene.e ? U.another : U.again}</button>

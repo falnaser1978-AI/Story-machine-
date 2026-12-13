@@ -51,6 +51,11 @@ export const UI: Record<Lang, Record<string, string>> = {
     thinking: "Bu Darya is dreaming up what happens next…", oops: "Something went wrong. Try again.",
     whatNext: "What should we do?", or: "Or,", painting: "Painting the picture…",
     sceneLabel: "A moonlit sea in old Kuwait: a wooden dhow, the town wall with mud houses, and Bu Darya, a big pink sea creature with a funny face, poking out of the water",
+    heroW: "Hero writer", villainW: "Villain writer", duel: "Two AIs take turns: one writes the hero, one writes the villain.",
+    music: "Music", lullaby: "lullaby", bouncy: "bouncy tune", mystery: "mystery tune", spooky: "spooky tune",
+    welcome: "Welcome back! You were reading", cont: "Keep reading",
+    share: "Share this story", sharing: "Making your link…", shared: "Your story's link:", copy: "Copy link", copied: "Copied!",
+    storyFor: "A story for {N}", chose: "{N} chose:", theEnd: "The end", makeOwn: "Make your own story", notFound: "We couldn't find that story.",
   },
   ar: {
     hero: "من بطل الليلة؟", you: "اسمك", friends: "من سيأتي معك؟", f1: "الصديق الأول", f2: "الصديق الثاني",
@@ -63,5 +68,10 @@ export const UI: Record<Lang, Record<string, string>> = {
     thinking: "بو دريا يحلم بما سيحدث بعد ذلك…", oops: "حدث خطأ ما. حاول مرة أخرى.",
     whatNext: "ماذا نفعل؟", or: "أو", painting: "نرسم الصورة…",
     sceneLabel: "بحر مقمر في الكويت القديمة: سفينة خشبية، وسور البلدة وبيوت الطين، وبو دريا، مخلوق بحري وردي كبير بوجه مضحك، يطل من الماء",
+    heroW: "كاتب البطل", villainW: "كاتب الشرير", duel: "ذكاءان اصطناعيان يتناوبان: واحد يكتب البطل، والآخر يكتب الشرير.",
+    music: "موسيقى", lullaby: "تهويدة", bouncy: "لحن مرح", mystery: "لحن غامض", spooky: "لحن مخيف",
+    welcome: "أهلاً بعودتك! كنت تقرأ", cont: "تابع القراءة",
+    share: "شارك هذه القصة", sharing: "نصنع الرابط…", shared: "رابط قصتك:", copy: "انسخ الرابط", copied: "تم النسخ!",
+    storyFor: "قصة لـ {N}", chose: "اختار {N}:", theEnd: "النهاية", makeOwn: "اصنع قصتك", notFound: "لم نجد هذه القصة.",
   },
 };

@@ -10,6 +10,10 @@ It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setu
 
 - **AI stories** ([Groq](https://console.groq.com) or [OpenRouter](https://openrouter.ai)): brand-new stories. Bedtime stories run seven scenes and end with everyone asleep, spooky ones four scenes of exactly five sentences, and friends adventures six scenes.
 - **Storyteller voice** ([ElevenLabs](https://elevenlabs.io)): **Read it to me** uses a voice designed for Bu Darya's stories, in English and Arabic. Without it, the browser's own voice reads instead.
+- **Hero against villain**: in AI stories two different AIs take turns, one scene each. The hero writer (`gpt-oss-120b`) follows the hero and Bu Darya; the villain writer (`gpt-oss-20b`) invents a silly villain and writes their sneaky schemes. Each writer leaves a one-line tease for the other, shown under the scene with a "Hero writer" or "Villain writer" badge.
+- **Mood music**: tap **♪ Music** for gentle background music that follows each scene: a music-box lullaby, a bouncy tune with a hand drum, a mysterious tune on the Arabic Hijaz scale, or a spooky drone. The tone comes from Bu Darya's mood in the scene, the story, and words in the scene itself (`lib/tone.ts`). The browser plays it (`lib/music.ts`), so there are no audio files, and it goes quiet while the story is read aloud.
+- **The story remembers**: the app saves the reader's place after every page. Come back later on the same browser and it offers to carry on where you left off.
+- **Share a story**: at the end of a story, **Share this story** saves it and gives it its own link, `/s/…`, that anyone can open to read the whole story and the choices made.
 - **Storybook pictures** ([fal](https://fal.ai)): a hand-painted-style picture at the top of every page. Built-in scenes are painted once and saved with the app; AI-made scenes are painted while you read.
 
 ## What's where
@@ -31,6 +35,9 @@ It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setu
 | `lib/fal.ts`, `app/api/illustrate` | Server only: paints a picture with fal |
 | `scripts/illustrate.mjs`, `lib/illustrations.ts`, `public/illustrations/` | Paints the built-in scenes once (`npm run illustrate`) and lists them |
 | `scripts/design-voice.mjs` | Designs the storyteller voice (`npm run voice:design`) |
+| `lib/tone.ts`, `lib/music.ts` | Works out each scene's tone and plays matching music in the browser |
+| `lib/store.ts`, `lib/saved.ts` | Server only: saves readers' places and shared stories (Vercel Blob, or `.data/` on your computer) and checks them first |
+| `app/api/progress`, `app/api/share`, `app/s/[id]` | Save and load a reader's place; share a finished story; the shared story's page |
 
 ## On your computer
 
@@ -107,6 +114,9 @@ The Vercel project builds this as a Next.js app. Every push to `main` deploys. I
 - `OPENROUTER_MODEL`: optional, any model id from openrouter.ai/models
 - `AI_PROVIDER`: optional, `groq` or `openrouter` to force one
 - `STORY_LIMIT_PER_HOUR`: optional, AI scenes one visitor can ask for per hour (default 40)
+- `VILLAIN_MODEL`: optional, the villain writer's model (default `openai/gpt-oss-20b` on Groq; on OpenRouter it's the same model as the hero unless you set it)
+- `BLOB_READ_WRITE_TOKEN`: added by Vercel when the project's Blob store (`story-machine-store`, private) is connected. It saves readers' places and shared stories. Without it, a Vercel deploy can't save; on your own computer, saves go to `.data/` instead.
+- `SAVE_LIMIT_PER_HOUR`, `SHARE_LIMIT_PER_HOUR`: optional, saves (default 600) and shared stories (default 30) one visitor can make per hour
 - `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`: both needed for the storyteller voice
 - `ELEVENLABS_MODEL`: optional, default `eleven_multilingual_v2` (reads English and Arabic)
 - `VOICE_LIMIT_PER_HOUR`: optional, scenes one visitor can hear per hour (default 60)

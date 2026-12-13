@@ -3,17 +3,22 @@
 // before it reaches the page. The API key only ever comes from the environment.
 
 import { makeLimiter } from "./limit";
-import type { AiScene, Mood, Prop, ThemeId } from "./types";
+import type { AiScene, Mood, Prop, ThemeId, Writer } from "./types";
 
 type ProviderId = "groq" | "openrouter";
 
-const PROVIDERS: Record<ProviderId, { name: string; url: string; keyVar: string; modelVar: string; defaultModel: string; limit: Record<string, number> }> = {
+const PROVIDERS: Record<
+  ProviderId,
+  { name: string; url: string; keyVar: string; modelVar: string; defaultModel: string; defaultVillain?: string; limit: Record<string, number> }
+> = {
   groq: {
     name: "Groq",
     url: "https://api.groq.com/openai/v1/chat/completions",
     keyVar: "GROQ_API_KEY",
     modelVar: "GROQ_MODEL",
     defaultModel: "openai/gpt-oss-120b",
+    // A second, smaller model writes the villain's scenes, so two different AIs take turns.
+    defaultVillain: "openai/gpt-oss-20b",
     // gpt-oss thinks before it answers, so leave room for that as well as the scene.
     limit: { max_completion_tokens: 4000 },
   },
@@ -37,8 +42,12 @@ export function provider(): ProviderId {
 }
 export const key = () => env(PROVIDERS[provider()].keyVar);
 export const model = () => env(PROVIDERS[provider()].modelVar) || PROVIDERS[provider()].defaultModel;
+/** The villain writer's model: VILLAIN_MODEL if set, otherwise the provider's second model (or the hero's). */
+export const villainModel = () => env("VILLAIN_MODEL") || PROVIDERS[provider()].defaultVillain || model();
+/** Odd scenes belong to the hero writer, even scenes to the villain writer. */
+export const writerFor = (sceneNumber: number): Writer => (sceneNumber % 2 === 1 ? "hero" : "villain");
 
-const SYSTEM_AR = `Write the "title", "paragraphs" and "choices" in simple, warm Modern Standard Arabic that a young child can follow, with a few Kuwaiti words. Keep the JSON keys and the mood and props values exactly as specified in English.`;
+const SYSTEM_AR = `Write the "title", "paragraphs", "choices" and "taunt" in simple, warm Modern Standard Arabic that a young child can follow, with a few Kuwaiti words. Keep the JSON keys and the mood and props values exactly as specified in English.`;
 
 const MOODS: Mood[] = ["happy", "shock", "silly", "sleepy", "giggle", "worried"];
 const PROPS: Prop[] = ["donkey", "dallah", "pearls", "hat", "palm", "eyes", "bag"];
@@ -98,10 +107,19 @@ Make it really funny for little kids:
 - Keep it kind: everyone laughs together, nobody is laughed at.`;
 
 const FORMAT = `Reply with only a JSON object, no other text:
-{"title": "2 to 5 words", "paragraphs": ["...", "..."], "mood": one of ${JSON.stringify(MOODS)} (Bu Darya's face in this scene), "props": any of ${JSON.stringify(PROPS)} that appear in the scene (hat means Bu Darya wears a hat; palm is a palm tree; eyes means glowing eyes in the palm leaves; bag is a Gergee'an bag of sweets), "choices": ["...", "..."], "ending": true or false, "picture": "ONE line in English, under 45 words: the illustration prompt for this scene. Pick the single best moment to draw and say who is there, what they are doing, where, and one funny detail. Use 'the child' and 'a friend' instead of names. No words or signs in the picture."}`;
+{"title": "2 to 5 words", "paragraphs": ["...", "..."], "mood": one of ${JSON.stringify(MOODS)} (Bu Darya's face in this scene), "props": any of ${JSON.stringify(PROPS)} that appear in the scene (hat means Bu Darya wears a hat; palm is a palm tree; eyes means glowing eyes in the palm leaves; bag is a Gergee'an bag of sweets), "choices": ["...", "..."], "ending": true or false, "taunt": "your one-line tease to the other writer", "picture": "ONE line in English, under 45 words: the illustration prompt for this scene. Pick the single best moment to draw and say who is there, what they are doing, where, and one funny detail. Use 'the child' and 'a friend' instead of names. No words or signs in the picture."}`;
 
-export const systemFor = (theme: ThemeId, lang: "en" | "ar") =>
-  [WORLD, AI_THEMES[theme].rules, FORMAT, lang === "ar" ? SYSTEM_AR : ""].filter(Boolean).join("\n\n");
+const DUEL = `Two AIs write this story together and take turns, one scene each: the HERO WRITER and the VILLAIN WRITER. They are friendly rivals. In story_so_far, "writer" says who wrote each scene, so read what the other writer did and answer it.
+- The story has one silly villain. If story_so_far has none yet, the writer of this scene invents one: a cheeky, show-off trickster from old Kuwait who wants something ridiculous (every lugaimat in the souq, Bu Darya's hiccups, the moon as a night-light), for example a greedy seagull captain or a grumpy sand-crab king. Give the villain a name and a funny catchphrase. The villain is never scary or cruel; their plans are sneaky and go comically wrong, and nobody gets hurt.
+- "taunt" is ONE short line (under 20 words) from you, the writer, to the other writer about the story so far: playful, proud, never mean. In scene 1, say hello to your rival instead.`;
+
+const WRITERS: Record<Writer, string> = {
+  hero: `You are the HERO WRITER. Your scenes follow the hero and Bu Darya: they spot the villain's latest trick and foil it in a clever, kind, funny way, but the trouble isn't over until the final scene. Write the choices as brave or silly things the hero could try next. When final is true, the hero and friends win kindly and the villain says sorry and joins the fun.`,
+  villain: `You are the VILLAIN WRITER. Your scenes follow the villain: show their new sneaky scheme and how it makes things harder for the hero, with the villain's catchphrase and big show-off talk. Write the choices as ways the hero could respond. When final is true, the villain's last plan backfires in a funny way, and the villain says sorry and joins in.`,
+};
+
+export const systemFor = (theme: ThemeId, lang: "en" | "ar", writer: Writer = "hero") =>
+  [WORLD, AI_THEMES[theme].rules, DUEL, WRITERS[writer], FORMAT, lang === "ar" ? SYSTEM_AR : ""].filter(Boolean).join("\n\n");
 
 const clip = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -113,7 +131,7 @@ export class StoryError extends Error {
   }
 }
 
-export function clean(raw: string, final: boolean, maxParagraphs: number): AiScene {
+export function clean(raw: string, final: boolean, maxParagraphs: number, writer: Writer = "hero"): AiScene {
   const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
   if (a < 0 || b <= a) throw new Error("no JSON in reply");
   const j = JSON.parse(raw.slice(a, b + 1)) as Record<string, unknown>;
@@ -129,6 +147,8 @@ export function clean(raw: string, final: boolean, maxParagraphs: number): AiSce
     choices: ending ? [] : choices,
     ending,
     picture: clip(j.picture, 400),
+    writer,
+    taunt: clip(j.taunt, 160),
   };
 }
 
@@ -144,14 +164,16 @@ export interface StoryRequest {
 export async function story(body: StoryRequest, { referer = "http://localhost" } = {}): Promise<AiScene> {
   const theme: ThemeId = typeof body.theme === "string" && Object.hasOwn(AI_THEMES, body.theme) ? (body.theme as ThemeId) : "bed";
   const T = AI_THEMES[theme];
-  const history = list(body.history).slice(-(T.scenes - 1)).map((h) => {
+  const history = list(body.history).slice(-(T.scenes - 1)).map((h, i) => {
     const s = (h ?? {}) as { text?: unknown; picked?: unknown };
-    return { scene: clip(s.text, 2000), reader_picked: clip(s.picked, 100) };
+    return { writer: writerFor(i + 1), scene: clip(s.text, 2000), reader_picked: clip(s.picked, 100) };
   });
   const scene_number = history.length + 1;
+  const writer = writerFor(scene_number);
   const lang = body.lang === "ar" ? "ar" : "en";
   const request = {
     lang,
+    write_in: lang === "ar" ? "Arabic: title, paragraphs, choices and taunt, even if story_so_far is in English" : "English",
     theme,
     hero_name: clip(body.name, 20) || "Noura",
     ...(theme === "friends" && {
@@ -159,54 +181,66 @@ export async function story(body: StoryRequest, { referer = "http://localhost" }
     }),
     story_idea: clip(body.idea, 120) || "(none, surprise me)",
     scene_number,
+    you_are: `${writer} writer`,
     total_scenes: T.scenes,
     final: scene_number >= T.scenes,
     story_so_far: history,
   };
 
   const P = PROVIDERS[provider()];
-  const r = await fetch(P.url, {
-    method: "POST",
-    signal: AbortSignal.timeout(60000),
-    headers: {
-      Authorization: `Bearer ${key()}`,
-      "Content-Type": "application/json",
-      ...(P.name === "OpenRouter" && { "HTTP-Referer": referer, "X-Title": "Story Machine" }),
-    },
-    body: JSON.stringify({
-      model: model(),
-      ...P.limit,
-      temperature: 0.9,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: systemFor(theme, lang) },
-        { role: "user", content: JSON.stringify(request) },
-      ],
-    }),
-  });
+  // A model sometimes sends broken JSON (Groq turns it away with a 400). Then it gets one more
+  // try, and if the villain's smaller model still fails, the hero's model writes the villain's scene.
+  const tries = writer === "villain" ? [villainModel(), villainModel(), model()] : [model(), model()];
+  for (const [i, modelId] of tries.entries()) {
+    const last = i === tries.length - 1;
+    const r = await fetch(P.url, {
+      method: "POST",
+      signal: AbortSignal.timeout(60000),
+      headers: {
+        Authorization: `Bearer ${key()}`,
+        "Content-Type": "application/json",
+        ...(P.name === "OpenRouter" && { "HTTP-Referer": referer, "X-Title": "Story Machine" }),
+      },
+      body: JSON.stringify({
+        model: modelId,
+        ...P.limit,
+        temperature: 0.9,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: systemFor(theme, lang, writer) },
+          { role: "user", content: JSON.stringify(request) },
+        ],
+      }),
+    });
 
-  const data = (await r.json().catch(() => ({}))) as {
-    error?: { message?: string };
-    choices?: { message?: { content?: unknown } }[];
-  };
-  if (!r.ok) {
-    const why =
-      ({
-        401: `${P.name} didn't accept the API key. Check ${P.keyVar}.`,
-        402: `The ${P.name} account is out of credits.`,
-        429: "Too many stories at once. Wait a moment and try again.",
-        498: "The story maker is very busy. Try again in a moment.",
-      } as Record<number, string>)[r.status] || `${P.name} error ${r.status}: ${clip(data?.error?.message, 200)}`;
-    console.error(`[story] ${P.name} ${r.status}: ${clip(data?.error?.message, 300)}`);
-    throw new StoryError(why, r.status === 429 || r.status === 498 ? 429 : 502);
+    const data = (await r.json().catch(() => ({}))) as {
+      error?: { message?: string };
+      choices?: { message?: { content?: unknown } }[];
+    };
+    if (!r.ok) {
+      console.error(`[story] ${P.name} ${modelId} ${r.status}: ${clip(data?.error?.message, 300)}`);
+      if (r.status === 400 && !last) continue;
+      const why =
+        ({
+          401: `${P.name} didn't accept the API key. Check ${P.keyVar}.`,
+          402: `The ${P.name} account is out of credits.`,
+          429: "Too many stories at once. Wait a moment and try again.",
+          498: "The story maker is very busy. Try again in a moment.",
+        } as Record<number, string>)[r.status] ||
+        (r.status === 400 ? "The story came back garbled. Try again." : `${P.name} error ${r.status}: ${clip(data?.error?.message, 200)}`);
+      throw new StoryError(why, r.status === 429 || r.status === 498 ? 429 : 502);
+    }
+    const text = data?.choices?.[0]?.message?.content;
+    try {
+      if (typeof text !== "string") throw new Error("empty");
+      return clean(text, request.final, T.paragraphs, writer);
+    } catch {
+      console.error(`[story] ${P.name} ${modelId}: unusable reply`);
+      if (!last) continue;
+      throw new StoryError("The story came back garbled. Try again.");
+    }
   }
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string") throw new StoryError(`${P.name} sent an empty reply.`);
-  try {
-    return clean(text, request.final, T.paragraphs);
-  } catch {
-    throw new StoryError("The story came back garbled. Try again.");
-  }
+  throw new StoryError("The story came back garbled. Try again.");
 }
 
 export const errorMessage = (e: unknown) =>

@@ -12,3 +12,6 @@ out/
 next-env.d.ts
 .vercel/
 voice-previews/
+
+# Saved places and shared stories while building locally
+.data/

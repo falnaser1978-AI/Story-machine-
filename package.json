@@ -14,6 +14,7 @@
     "illustrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/illustrate.mjs"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -26,5 +27,8 @@
   },
   "engines": {
     "node": ">=20.9"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
   }
 }
