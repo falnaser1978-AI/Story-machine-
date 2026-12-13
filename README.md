@@ -26,7 +26,8 @@ It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setu
 | `lib/elevenlabs.ts` | Server only: turns a scene into speech with ElevenLabs |
 | `lib/limit.ts` | The per-visitor hourly limits |
 | `app/api/story`, `app/api/speak`, `app/api/health` | The API routes the page calls |
-| `lib/art.ts` | The picture-book style and the picture prompt for each scene |
+| `lib/pictures.ts` | The writer's one-line picture prompt for each built-in scene |
+| `lib/art.ts` | The shared picture-book style, added to every picture prompt |
 | `lib/replicate.ts`, `app/api/illustrate` | Server only: paints a picture with Replicate |
 | `scripts/illustrate.mjs`, `lib/illustrations.ts`, `public/illustrations/` | Paints the built-in scenes once (`npm run illustrate`) and lists them |
 | `scripts/design-voice.mjs` | Designs the storyteller voice (`npm run voice:design`) |
@@ -95,7 +96,7 @@ Open http://localhost:3000. With a key, a **Make up a new story** box appears un
 
 5. Commit `public/illustrations/` and `lib/illustrations.ts`, so the live site has them too.
 
-Every picture shares one style and one description of Bu Darya (in `lib/art.ts`), so the pages look like the same book. Change `STYLE` there and run `npm run illustrate -- --all` for a whole new look. For richer pictures, try a stronger model with `REPLICATE_MODEL`, for example `black-forest-labs/flux-1.1-pro` (about $0.04 a picture).
+Two AIs work together. The writer decides what to draw: a one-line picture prompt for each built-in scene in `lib/pictures.ts`, and for AI-made scenes the story AI writes the line itself. The illustrator (Replicate) paints that line in one shared style with one description of Bu Darya (in `lib/art.ts`), so the pages look like the same book. To change a picture, edit its line and repaint that scene. Change `STYLE` there and run `npm run illustrate -- --all` for a whole new look. For richer pictures, try a stronger model with `REPLICATE_MODEL`, for example `black-forest-labs/flux-1.1-pro` (about $0.04 a picture).
 
 ## On Vercel
 

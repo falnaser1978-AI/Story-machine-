@@ -31,8 +31,12 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).replace(
 const unname = (s: string) =>
   s.replaceAll("{N}", "the child").replaceAll("{F1}", "a friend").replaceAll("{F2}", "another friend");
 
-/** Prompt for a built-in scene, from its English text. */
-export function scenePrompt(scene: Scene): string {
+/**
+ * Prompt for a built-in scene. `line` is the writer's one-line picture prompt from lib/pictures.ts;
+ * without one, the scene's own text is used.
+ */
+export function scenePrompt(scene: Scene, line?: string): string {
+  if (line) return `${STYLE}\n\nScene: ${line}`;
   const things = scene.p.map((p) => PROP_HINTS[p]).filter(Boolean);
   const text = unname([scene.t, ...scene.x].join(" "));
   return `${STYLE}\n\nScene: ${clip(text, 700)}${things.length ? `\nIn the picture: ${things.join(", ")}.` : ""}`;

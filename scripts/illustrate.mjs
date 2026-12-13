@@ -1,4 +1,6 @@
 // Paints a picture-book illustration for every built-in scene with Replicate.
+// Two parts: the writer's one-line picture prompt for each scene (lib/pictures.ts),
+// and the illustrator (Replicate), which paints it in the shared style (lib/art.ts).
 //
 //   npm run illustrate              paints the scenes that don't have a picture yet
 //   npm run illustrate -- start     repaints just these scenes (scene ids, e.g. start sp_start)
@@ -19,6 +21,7 @@ for (const f of [".env.local", ".env"]) {
 
 const { STORIES } = await import(path.join(root, "lib/stories.ts"));
 const { scenePrompt } = await import(path.join(root, "lib/art.ts"));
+const { PICTURES } = await import(path.join(root, "lib/pictures.ts")); // the writer's one-line prompts
 const { paint, artToken, artModel } = await import(path.join(root, "lib/replicate.ts"));
 
 if (!artToken()) {
@@ -61,7 +64,7 @@ let failed = 0;
 for (const [i, id] of todo.entries()) {
   const label = `${String(i + 1).padStart(2)}/${todo.length}  ${id}`;
   try {
-    const { bytes, type } = await paint(scenePrompt(STORIES.en[id]), { seconds: 120 });
+    const { bytes, type } = await paint(scenePrompt(STORIES.en[id], PICTURES[id]), { seconds: 120 });
     const ext = type.includes("png") ? "png" : type.includes("jpeg") || type.includes("jpg") ? "jpg" : "webp";
     for (const old of fs.readdirSync(DIR)) if (old.startsWith(`${id}.`)) fs.rmSync(path.join(DIR, old));
     fs.writeFileSync(path.join(DIR, `${id}.${ext}`), Buffer.from(bytes));

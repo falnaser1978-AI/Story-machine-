@@ -98,7 +98,7 @@ Make it really funny for little kids:
 - Keep it kind: everyone laughs together, nobody is laughed at.`;
 
 const FORMAT = `Reply with only a JSON object, no other text:
-{"title": "2 to 5 words", "paragraphs": ["...", "..."], "mood": one of ${JSON.stringify(MOODS)} (Bu Darya's face in this scene), "props": any of ${JSON.stringify(PROPS)} that appear in the scene (hat means Bu Darya wears a hat; palm is a palm tree; eyes means glowing eyes in the palm leaves; bag is a Gergee'an bag of sweets), "choices": ["...", "..."], "ending": true or false, "picture": "one or two sentences in English describing the illustration for this scene: who is there, what they are doing and where. Use 'the child' and 'a friend' instead of names."}`;
+{"title": "2 to 5 words", "paragraphs": ["...", "..."], "mood": one of ${JSON.stringify(MOODS)} (Bu Darya's face in this scene), "props": any of ${JSON.stringify(PROPS)} that appear in the scene (hat means Bu Darya wears a hat; palm is a palm tree; eyes means glowing eyes in the palm leaves; bag is a Gergee'an bag of sweets), "choices": ["...", "..."], "ending": true or false, "picture": "ONE line in English, under 45 words: the illustration prompt for this scene. Pick the single best moment to draw and say who is there, what they are doing, where, and one funny detail. Use 'the child' and 'a friend' instead of names. No words or signs in the picture."}`;
 
 export const systemFor = (theme: ThemeId, lang: "en" | "ar") =>
   [WORLD, AI_THEMES[theme].rules, FORMAT, lang === "ar" ? SYSTEM_AR : ""].filter(Boolean).join("\n\n");
@@ -128,7 +128,7 @@ export function clean(raw: string, final: boolean, maxParagraphs: number): AiSce
     props: list(j.props).filter((p): p is Prop => PROPS.includes(p as Prop)),
     choices: ending ? [] : choices,
     ending,
-    picture: clip(j.picture, 500),
+    picture: clip(j.picture, 400),
   };
 }
 
