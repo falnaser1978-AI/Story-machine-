@@ -32,8 +32,14 @@ export async function POST(req: Request) {
 
   try {
     if (useGemini) {
-      const wav = await speakArabicWithGemini(text);
-      return new Response(wav, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
+      try {
+        const wav = await speakArabicWithGemini(text);
+        return new Response(wav, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
+      } catch (e) {
+        // If Gemini can't read it, ElevenLabs reads the Arabic instead (when it's set up).
+        if (!voiceOn()) throw e;
+        console.error("[speak] Gemini failed, using ElevenLabs:", e instanceof Error ? e.message : e);
+      }
     }
     const audio = await speak(text, lang);
     return new Response(audio, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });

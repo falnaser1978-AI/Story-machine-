@@ -61,8 +61,11 @@ export async function speakArabicWithGemini(text: string): Promise<ArrayBuffer> 
     } as Record<number, string>)[r.status] || `Gemini error ${r.status}.`;
     throw new GeminiSpeechError(why, r.status === 429 ? 429 : 502);
   }
-  const data = (await r.json()) as { candidates?: { content?: { parts?: { inlineData?: { data?: string } }[] } }[] };
-  const b64 = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
-  if (!b64) throw new GeminiSpeechError("Gemini returned no audio.", 502);
-  return pcmToWav(Uint8Array.from(Buffer.from(b64, "base64")));
+  const data = (await r.json()) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] };
+  const audio = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+  if (!audio?.data) throw new GeminiSpeechError("Gemini returned no audio.", 502);
+  const bytes = Uint8Array.from(Buffer.from(audio.data, "base64"));
+  // Older speech models send raw sound (audio/L16;rate=24000); newer ones send a finished WAV file.
+  if (Buffer.from(bytes.subarray(0, 4)).toString("latin1") === "RIFF") return bytes.slice().buffer;
+  return pcmToWav(bytes, Number(/rate=(\d+)/.exec(audio.mimeType || "")?.[1]) || 24000);
 }
