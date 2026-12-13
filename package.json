@@ -9,7 +9,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "voice:design": "node scripts/design-voice.mjs design",
-    "voice:save": "node scripts/design-voice.mjs save"
+    "voice:save": "node scripts/design-voice.mjs save",
+    "voice:list": "node scripts/design-voice.mjs list"
   },
   "dependencies": {
     "next": "16.5.1",

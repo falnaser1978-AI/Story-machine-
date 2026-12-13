@@ -50,6 +50,8 @@ Open http://localhost:3000. With a key, a **Make up a new story** box appears un
 ## Making the storyteller voice
 
 1. Get an API key from ElevenLabs (Profile → API Keys) and paste it after `ELEVENLABS_API_KEY=` in `.env.local`. Designing a voice needs the key to allow Text to Voice; reading aloud needs Text to Speech.
+
+   **On the free ElevenLabs plan** you can't design a new voice through the API. Pick one of your ready-made voices instead: run `npm run voice:list`, listen to a few, and copy the `ELEVENLABS_VOICE_ID=...` line of the one you like into `.env.local`. Then skip to step 4.
 2. Make three sample voices from the built-in description (a warm, playful grandfather storyteller from old Kuwait):
 
    ```bash

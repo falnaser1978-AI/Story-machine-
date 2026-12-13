@@ -3,6 +3,9 @@
 //   npm run voice:design            makes 3 sample voices in voice-previews/ to listen to
 //   npm run voice:design -- "..."   same, with your own description of the voice
 //   npm run voice:save -- 2         keeps sample 2 as a voice and prints its ELEVENLABS_VOICE_ID
+//   npm run voice:list              lists the voices you can already use (works on the free plan)
+//
+// Designing a new voice needs a paid ElevenLabs plan; voice:list does not.
 //
 // Reads ELEVENLABS_API_KEY from .env.local. The key is never printed.
 
@@ -36,15 +39,19 @@ if (!key) {
 
 async function call(url, body) {
   const r = await fetch(`${API}${url}`, {
-    method: "POST",
+    method: body === undefined ? "GET" : "POST",
     headers: { "xi-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const why = { 401: "ElevenLabs didn't accept the API key.", 402: "The ElevenLabs account needs more credits or a paid plan for this." }[r.status];
     const detail = typeof data?.detail === "string" ? data.detail : data?.detail?.message || JSON.stringify(data?.detail || data).slice(0, 300);
-    throw new Error(why || `ElevenLabs error ${r.status}: ${detail}`);
+    const paidOnly = r.status === 403 && /paid plan/i.test(detail);
+    throw new Error(
+      why || `ElevenLabs error ${r.status}: ${detail}` +
+        (paidOnly ? "\n\nOn the free plan, pick a ready-made voice instead:  npm run voice:list" : ""),
+    );
   }
   return data;
 }
@@ -86,9 +93,27 @@ async function save(n) {
   console.log(`  ELEVENLABS_VOICE_ID=${data.voice_id}\n`);
 }
 
+async function list() {
+  const { voices = [] } = await call("/voices");
+  if (!voices.length) return console.log("No voices found on this account.");
+  // Storyteller-ish voices first.
+  const score = (v) => /narrat|story|grand|old|warm|calm|soft|kid|child|audiobook/i.test(JSON.stringify(v.labels || {}) + (v.description || "")) ? 0 : 1;
+  voices.sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+  console.log(`\n${voices.length} voices you can use. Click a "hear it" link to listen.\n`);
+  for (const v of voices) {
+    const l = v.labels || {};
+    const about = [l.gender, l.age, l.accent, l.description || l.descriptive, l.use_case].filter(Boolean).join(", ");
+    console.log(`  ${v.name}${about ? `  (${about})` : ""}`);
+    console.log(`     ELEVENLABS_VOICE_ID=${v.voice_id}`);
+    if (v.preview_url) console.log(`     hear it: ${v.preview_url}`);
+  }
+  console.log(`\nCopy the ELEVENLABS_VOICE_ID=... line of the one you like into .env.local.`);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 try {
-  if (cmd === "save") await save(Number(rest[0]));
+  if (cmd === "list") await list();
+  else if (cmd === "save") await save(Number(rest[0]));
   else await design(rest.join(" ").trim() || DEFAULT_DESCRIPTION);
 } catch (e) {
   console.error(e.message);
