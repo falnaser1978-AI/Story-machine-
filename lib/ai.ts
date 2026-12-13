@@ -1,12 +1,42 @@
-// Server-only story logic for the API routes in app/api/.
-// Builds the prompt for the picked theme, calls OpenRouter, and checks the reply
+// Server-only story logic for the API routes in app/api/. Works with Groq or OpenRouter.
+// Builds the prompt for the picked theme, calls the AI, and checks the reply
 // before it reaches the page. The API key only ever comes from the environment.
 
 import { makeLimiter } from "./limit";
 import type { AiScene, Mood, Prop, ThemeId } from "./types";
 
-export const key = () => (process.env.OPENROUTER_API_KEY || "").trim();
-export const model = () => (process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-5.5").trim();
+type ProviderId = "groq" | "openrouter";
+
+const PROVIDERS: Record<ProviderId, { name: string; url: string; keyVar: string; modelVar: string; defaultModel: string; limit: Record<string, number> }> = {
+  groq: {
+    name: "Groq",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    keyVar: "GROQ_API_KEY",
+    modelVar: "GROQ_MODEL",
+    defaultModel: "openai/gpt-oss-120b",
+    // gpt-oss thinks before it answers, so leave room for that as well as the scene.
+    limit: { max_completion_tokens: 4000 },
+  },
+  openrouter: {
+    name: "OpenRouter",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    keyVar: "OPENROUTER_API_KEY",
+    modelVar: "OPENROUTER_MODEL",
+    defaultModel: "anthropic/claude-sonnet-5.5",
+    limit: { max_tokens: 1600 },
+  },
+};
+
+const env = (name: string) => (process.env[name] || "").trim();
+
+/** Which service makes up stories: AI_PROVIDER if set, otherwise Groq when its key is there, otherwise OpenRouter. */
+export function provider(): ProviderId {
+  const pick = env("AI_PROVIDER").toLowerCase();
+  if (pick === "groq" || pick === "openrouter") return pick;
+  return env("GROQ_API_KEY") ? "groq" : "openrouter";
+}
+export const key = () => env(PROVIDERS[provider()].keyVar);
+export const model = () => env(PROVIDERS[provider()].modelVar) || PROVIDERS[provider()].defaultModel;
 
 const SYSTEM_AR = `Write the "title", "paragraphs" and "choices" in simple, warm Modern Standard Arabic that a young child can follow, with a few Kuwaiti words. Keep the JSON keys and the mood and props values exactly as specified in English.`;
 
@@ -133,18 +163,18 @@ export async function story(body: StoryRequest, { referer = "http://localhost" }
     story_so_far: history,
   };
 
-  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  const P = PROVIDERS[provider()];
+  const r = await fetch(P.url, {
     method: "POST",
     signal: AbortSignal.timeout(60000),
     headers: {
       Authorization: `Bearer ${key()}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": referer,
-      "X-Title": "Story Machine",
+      ...(P.name === "OpenRouter" && { "HTTP-Referer": referer, "X-Title": "Story Machine" }),
     },
     body: JSON.stringify({
       model: model(),
-      max_tokens: 1600,
+      ...P.limit,
       temperature: 0.9,
       response_format: { type: "json_object" },
       messages: [
@@ -161,14 +191,16 @@ export async function story(body: StoryRequest, { referer = "http://localhost" }
   if (!r.ok) {
     const why =
       ({
-        401: "OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY.",
-        402: "The OpenRouter account is out of credits.",
+        401: `${P.name} didn't accept the API key. Check ${P.keyVar}.`,
+        402: `The ${P.name} account is out of credits.`,
         429: "Too many stories at once. Wait a moment and try again.",
-      } as Record<number, string>)[r.status] || `OpenRouter error ${r.status}: ${clip(data?.error?.message, 200)}`;
-    throw new StoryError(why, r.status === 429 ? 429 : 502);
+        498: "The story maker is very busy. Try again in a moment.",
+      } as Record<number, string>)[r.status] || `${P.name} error ${r.status}: ${clip(data?.error?.message, 200)}`;
+    console.error(`[story] ${P.name} ${r.status}: ${clip(data?.error?.message, 300)}`);
+    throw new StoryError(why, r.status === 429 || r.status === 498 ? 429 : 502);
   }
   const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string") throw new StoryError("OpenRouter sent an empty reply.");
+  if (typeof text !== "string") throw new StoryError(`${P.name} sent an empty reply.`);
   try {
     return clean(text, request.final, T.paragraphs);
   } catch {
@@ -177,7 +209,7 @@ export async function story(body: StoryRequest, { referer = "http://localhost" }
 }
 
 export const errorMessage = (e: unknown) =>
-  e instanceof Error && e.name === "TimeoutError" ? "OpenRouter took too long. Try again." : (e instanceof Error && e.message) || "Something went wrong.";
+  e instanceof Error && e.name === "TimeoutError" ? "The story maker took too long. Try again." : (e instanceof Error && e.message) || "Something went wrong.";
 
 /** AI scenes one visitor may ask for per hour. */
 export const allow = makeLimiter(Number(process.env.STORY_LIMIT_PER_HOUR) || 40);

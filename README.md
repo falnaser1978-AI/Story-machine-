@@ -8,7 +8,7 @@ Choose-your-path stories set in old Kuwait, in English or Arabic. The reader pic
 
 It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setup. Two extras switch on when you add keys:
 
-- **AI stories** ([OpenRouter](https://openrouter.ai)): brand-new stories. Bedtime stories run seven scenes and end with everyone asleep, spooky ones four scenes of exactly five sentences, and friends adventures six scenes.
+- **AI stories** ([Groq](https://console.groq.com) or [OpenRouter](https://openrouter.ai)): brand-new stories. Bedtime stories run seven scenes and end with everyone asleep, spooky ones four scenes of exactly five sentences, and friends adventures six scenes.
 - **Storyteller voice** ([ElevenLabs](https://elevenlabs.io)): **Read it to me** uses a voice designed for Bu Darya's stories, in English and Arabic. Without it, the browser's own voice reads instead.
 
 ## What's where
@@ -21,7 +21,7 @@ It's a [Next.js](https://nextjs.org) app. The built-in stories work with no setu
 | `lib/stories.ts` | The three built-in stories, in English and Arabic |
 | `lib/glossary.ts` | The old-Kuwait words you can tap |
 | `lib/themes.ts`, `lib/faces.ts` | Story titles, button text, and Bu Darya's faces |
-| `lib/openrouter.ts` | Server only: builds the prompt, calls OpenRouter, checks the reply |
+| `lib/ai.ts` | Server only: builds the prompt, calls Groq or OpenRouter, checks the reply |
 | `lib/elevenlabs.ts` | Server only: turns a scene into speech with ElevenLabs |
 | `lib/limit.ts` | The per-visitor hourly limits |
 | `app/api/story`, `app/api/speak`, `app/api/health` | The API routes the page calls |
@@ -39,7 +39,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Open `.env.local` and paste your OpenRouter key after `OPENROUTER_API_KEY=`. Skip this step to use only the built-in stories.
+Open `.env.local` and paste your Groq key after `GROQ_API_KEY=` (or an OpenRouter key after `OPENROUTER_API_KEY=`). If both are there, Groq is used. Skip this step to use only the built-in stories.
 
 ```bash
 npm run dev
@@ -76,8 +76,10 @@ Open http://localhost:3000. With a key, a **Make up a new story** box appears un
 
 The Vercel project builds this as a Next.js app. Every push to `main` deploys. In the project's **Settings → Environment Variables**, add:
 
-- `OPENROUTER_API_KEY`: your OpenRouter key (required for AI stories)
+- `GROQ_API_KEY` or `OPENROUTER_API_KEY`: one of them is needed for AI stories (Groq is used if both are set)
+- `GROQ_MODEL`: optional, default `openai/gpt-oss-120b`; any chat model from console.groq.com/docs/models
 - `OPENROUTER_MODEL`: optional, any model id from openrouter.ai/models
+- `AI_PROVIDER`: optional, `groq` or `openrouter` to force one
 - `STORY_LIMIT_PER_HOUR`: optional, AI scenes one visitor can ask for per hour (default 40)
 - `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`: both needed for the storyteller voice
 - `ELEVENLABS_MODEL`: optional, default `eleven_multilingual_v2` (reads English and Arabic)
@@ -88,5 +90,5 @@ Then redeploy, since environment variables only apply to new deployments.
 ## Keeping the keys safe
 
 - The keys live only in `.env.local` on your computer and in Vercel's environment variables. This repository is public, so never put them in code.
-- The browser never sees the keys. The page calls `/api/story` and `/api/speak`, and only those server routes talk to OpenRouter and ElevenLabs.
-- A Vercel link is public, so anyone who has it can use your OpenRouter and ElevenLabs credits. Set a credit limit on the OpenRouter key, and on ElevenLabs give the key only the permissions it needs and a character limit if your plan offers one. The per-visitor limits help too, but each Vercel instance counts on its own, so they aren't exact.
+- The browser never sees the keys. The page calls `/api/story` and `/api/speak`, and only those server routes talk to Groq, OpenRouter and ElevenLabs.
+- A Vercel link is public, so anyone who has it can use your Groq, OpenRouter and ElevenLabs allowance. Set a spending limit in Groq's billing settings if you're on a paid plan, a credit limit on the OpenRouter key, and on ElevenLabs give the key only the permissions it needs and a character limit if your plan offers one. The per-visitor limits help too, but each Vercel instance counts on its own, so they aren't exact.

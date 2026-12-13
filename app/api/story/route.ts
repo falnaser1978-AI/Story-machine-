@@ -1,7 +1,7 @@
-// POST /api/story makes up the next scene through OpenRouter.
-// The key comes from the OPENROUTER_API_KEY environment variable (.env.local, or Vercel settings).
+// POST /api/story makes up the next scene with AI (Groq or OpenRouter).
+// The key comes from GROQ_API_KEY or OPENROUTER_API_KEY (.env.local, or Vercel settings).
 import { visitorOf } from "@/lib/limit";
-import { allow, errorMessage, key, story, StoryError, type StoryRequest } from "@/lib/openrouter";
+import { allow, errorMessage, key, story, StoryError, type StoryRequest } from "@/lib/ai";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
