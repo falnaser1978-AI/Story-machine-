@@ -1,17 +1,26 @@
-// Story logic shared by the local server (server.js) and the Vercel functions (api/).
+// Server-only story logic for the API routes in app/api/.
 // Builds the prompt for the picked theme, calls OpenRouter, and checks the reply
 // before it reaches the page. The API key only ever comes from the environment.
 
-const key = () => (process.env.OPENROUTER_API_KEY || "").trim();
-const model = () => (process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-5.5").trim();
+import type { AiScene, Mood, Prop, ThemeId } from "./types";
+
+export const key = () => (process.env.OPENROUTER_API_KEY || "").trim();
+export const model = () => (process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-5.5").trim();
 
 const SYSTEM_AR = `Write the "title", "paragraphs" and "choices" in simple, warm Modern Standard Arabic that a young child can follow, with a few Kuwaiti words. Keep the JSON keys and the mood and props values exactly as specified in English.`;
 
-const MOODS = ["happy", "shock", "silly", "sleepy", "giggle", "worried"];
-const PROPS = ["donkey", "dallah", "pearls", "hat", "palm", "eyes", "bag"];
+const MOODS: Mood[] = ["happy", "shock", "silly", "sleepy", "giggle", "worried"];
+const PROPS: Prop[] = ["donkey", "dallah", "pearls", "hat", "palm", "eyes", "bag"];
 
-// The three kinds of story the page offers. scenes = how many scenes a story lasts.
-const THEMES = {
+interface AiTheme {
+  /** How many scenes a story lasts */
+  scenes: number;
+  /** Most paragraphs allowed in one scene */
+  paragraphs: number;
+  rules: string;
+}
+
+export const AI_THEMES: Record<ThemeId, AiTheme> = {
   bed: {
     scenes: 7,
     paragraphs: 4,
@@ -60,37 +69,53 @@ Make it really funny for little kids:
 const FORMAT = `Reply with only a JSON object, no other text:
 {"title": "2 to 5 words", "paragraphs": ["...", "..."], "mood": one of ${JSON.stringify(MOODS)} (Bu Darya's face in this scene), "props": any of ${JSON.stringify(PROPS)} that appear in the scene (hat means Bu Darya wears a hat; palm is a palm tree; eyes means glowing eyes in the palm leaves; bag is a Gergee'an bag of sweets), "choices": ["...", "..."], "ending": true or false}`;
 
-const systemFor = (theme, lang) =>
-  [WORLD, THEMES[theme].rules, FORMAT, lang === "ar" ? SYSTEM_AR : ""].filter(Boolean).join("\n\n");
+export const systemFor = (theme: ThemeId, lang: "en" | "ar") =>
+  [WORLD, AI_THEMES[theme].rules, FORMAT, lang === "ar" ? SYSTEM_AR : ""].filter(Boolean).join("\n\n");
 
+const clip = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-const clip = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+/** An error with the HTTP status the API route should answer with. */
+export class StoryError extends Error {
+  constructor(message: string, public status = 502) {
+    super(message);
+  }
+}
 
-function clean(raw, final, maxParagraphs) {
+export function clean(raw: string, final: boolean, maxParagraphs: number): AiScene {
   const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
   if (a < 0 || b <= a) throw new Error("no JSON in reply");
-  const j = JSON.parse(raw.slice(a, b + 1));
-  const paragraphs = (Array.isArray(j.paragraphs) ? j.paragraphs : []).map((p) => clip(p, 700)).filter(Boolean).slice(0, maxParagraphs);
+  const j = JSON.parse(raw.slice(a, b + 1)) as Record<string, unknown>;
+  const paragraphs = list(j.paragraphs).map((p) => clip(p, 700)).filter(Boolean).slice(0, maxParagraphs);
   if (!paragraphs.length) throw new Error("empty scene");
-  const choices = (Array.isArray(j.choices) ? j.choices : []).map((c) => clip(c, 80)).filter(Boolean).slice(0, 3);
+  const choices = list(j.choices).map((c) => clip(c, 80)).filter(Boolean).slice(0, 3);
   const ending = final || j.ending === true || choices.length < 2;
   return {
     title: clip(j.title, 60) || "What happens next?",
     paragraphs,
-    mood: MOODS.includes(j.mood) ? j.mood : (ending ? "sleepy" : "happy"),
-    props: (Array.isArray(j.props) ? j.props : []).filter((p) => PROPS.includes(p)),
+    mood: MOODS.includes(j.mood as Mood) ? (j.mood as Mood) : ending ? "sleepy" : "happy",
+    props: list(j.props).filter((p): p is Prop => PROPS.includes(p as Prop)),
     choices: ending ? [] : choices,
     ending,
   };
 }
 
-async function story(body, { referer = "http://localhost" } = {}) {
-  const theme = Object.hasOwn(THEMES, body.theme) ? body.theme : "bed";
-  const T = THEMES[theme];
-  const history = (Array.isArray(body.history) ? body.history : []).slice(-(T.scenes - 1)).map((h) => ({
-    scene: clip(h && h.text, 2000),
-    reader_picked: clip(h && h.picked, 100),
-  }));
+export interface StoryRequest {
+  name?: unknown;
+  friends?: unknown;
+  theme?: unknown;
+  idea?: unknown;
+  history?: unknown;
+  lang?: unknown;
+}
+
+export async function story(body: StoryRequest, { referer = "http://localhost" } = {}): Promise<AiScene> {
+  const theme: ThemeId = typeof body.theme === "string" && Object.hasOwn(AI_THEMES, body.theme) ? (body.theme as ThemeId) : "bed";
+  const T = AI_THEMES[theme];
+  const history = list(body.history).slice(-(T.scenes - 1)).map((h) => {
+    const s = (h ?? {}) as { text?: unknown; picked?: unknown };
+    return { scene: clip(s.text, 2000), reader_picked: clip(s.picked, 100) };
+  });
   const scene_number = history.length + 1;
   const lang = body.lang === "ar" ? "ar" : "en";
   const request = {
@@ -98,7 +123,7 @@ async function story(body, { referer = "http://localhost" } = {}) {
     theme,
     hero_name: clip(body.name, 20) || "Noura",
     ...(theme === "friends" && {
-      friend_names: (Array.isArray(body.friends) ? body.friends : []).map((f) => clip(f, 20)).filter(Boolean).slice(0, 2),
+      friend_names: list(body.friends).map((f) => clip(f, 20)).filter(Boolean).slice(0, 2),
     }),
     story_idea: clip(body.idea, 120) || "(none, surprise me)",
     scene_number,
@@ -128,35 +153,44 @@ async function story(body, { referer = "http://localhost" } = {}) {
     }),
   });
 
-  const data = await r.json().catch(() => ({}));
+  const data = (await r.json().catch(() => ({}))) as {
+    error?: { message?: string };
+    choices?: { message?: { content?: unknown } }[];
+  };
   if (!r.ok) {
-    const why = {
-      401: "OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY in .env.",
-      402: "The OpenRouter account is out of credits.",
-      429: "Too many stories at once. Wait a moment and try again.",
-    }[r.status] || `OpenRouter error ${r.status}: ${clip(data?.error?.message, 200)}`;
-    const e = new Error(why); e.status = r.status === 429 ? 429 : 502; throw e;
+    const why =
+      ({
+        401: "OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY.",
+        402: "The OpenRouter account is out of credits.",
+        429: "Too many stories at once. Wait a moment and try again.",
+      } as Record<number, string>)[r.status] || `OpenRouter error ${r.status}: ${clip(data?.error?.message, 200)}`;
+    throw new StoryError(why, r.status === 429 ? 429 : 502);
   }
   const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string") throw Object.assign(new Error("OpenRouter sent an empty reply."), { status: 502 });
-  try { return clean(text, request.final, T.paragraphs); }
-  catch { throw Object.assign(new Error("The story came back garbled. Try again."), { status: 502 }); }
+  if (typeof text !== "string") throw new StoryError("OpenRouter sent an empty reply.");
+  try {
+    return clean(text, request.final, T.paragraphs);
+  } catch {
+    throw new StoryError("The story came back garbled. Try again.");
+  }
 }
 
-const errorMessage = (e) => (e && e.name === "TimeoutError" ? "OpenRouter took too long. Try again." : (e && e.message) || "Something went wrong.");
+export const errorMessage = (e: unknown) =>
+  e instanceof Error && e.name === "TimeoutError" ? "OpenRouter took too long. Try again." : (e instanceof Error && e.message) || "Something went wrong.";
 
 // Best-effort limit per visitor, so a public link can't burn through OpenRouter credits.
 // Counts live in memory, so each server instance keeps its own tally.
 const LIMIT = Number(process.env.STORY_LIMIT_PER_HOUR) || 40;
-const hits = new Map();
-function allow(visitor) {
+const hits = new Map<string, number[]>();
+export function allow(visitor: string) {
   const now = Date.now(), hour = 3600000;
   const recent = (hits.get(visitor) || []).filter((t) => now - t < hour);
-  if (recent.length >= LIMIT) { hits.set(visitor, recent); return false; }
+  if (recent.length >= LIMIT) {
+    hits.set(visitor, recent);
+    return false;
+  }
   recent.push(now);
   hits.set(visitor, recent);
   if (hits.size > 5000) for (const [v, ts] of hits) if (!ts.some((t) => now - t < hour)) hits.delete(v);
   return true;
 }
-
-module.exports = { story, key, model, errorMessage, allow, THEMES };
