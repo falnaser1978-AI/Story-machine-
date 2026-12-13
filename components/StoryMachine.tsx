@@ -293,7 +293,7 @@ export default function StoryMachine() {
       const r = await fetch("/api/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, lang }),
         signal: ctrl.signal,
       });
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error || U.oops);
